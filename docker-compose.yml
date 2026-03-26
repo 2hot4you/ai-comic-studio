@@ -1,0 +1,42 @@
+# AI Comic Studio — 基础设施服务
+# 只包含 PostgreSQL 和 Redis，前后端应用在本机运行
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: acs-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: acs
+      POSTGRES_PASSWORD: acs_dev_2026
+      POSTGRES_DB: acs_dev
+    volumes:
+      - acs-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U acs -d acs_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: acs-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - acs-redisdata:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  acs-pgdata:
+    name: acs-pgdata
+  acs-redisdata:
+    name: acs-redisdata

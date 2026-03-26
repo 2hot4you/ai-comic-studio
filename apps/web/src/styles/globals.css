@@ -1,0 +1,62 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-background: #131125;
+  --color-foreground: #e4dffc;
+  --color-card: #1f1d32;
+  --color-card-foreground: #e4dffc;
+  --color-popover: #1f1d32;
+  --color-popover-foreground: #e4dffc;
+  --color-primary: #cdbdff;
+  --color-primary-foreground: #370096;
+  --color-secondary: #b0c6ff;
+  --color-secondary-foreground: #002d6e;
+  --color-muted: #2a273d;
+  --color-muted-foreground: #948da2;
+  --color-accent: #5d21df;
+  --color-accent-foreground: #e8deff;
+  --color-destructive: #ffb4ab;
+  --color-destructive-foreground: #690005;
+  --color-border: #494456;
+  --color-input: #353248;
+  --color-ring: #6833ea;
+  --color-surface-lowest: #0e0c20;
+  --color-surface-low: #1b192e;
+  --color-surface: #131125;
+  --color-surface-container: #1f1d32;
+  --color-surface-high: #2a273d;
+  --color-surface-highest: #353248;
+  --color-tertiary: #ffb1c1;
+
+  --font-family-headline: 'Space Grotesk', sans-serif;
+  --font-family-body: 'Manrope', sans-serif;
+
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+}
+
+body {
+  font-family: var(--font-family-body);
+  background-color: var(--color-background);
+  color: var(--color-foreground);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-muted-foreground);
+}

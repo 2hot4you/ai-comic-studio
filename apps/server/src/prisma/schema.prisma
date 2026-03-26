@@ -1,0 +1,388 @@
+// Prisma Schema — AI Comic Studio
+// 详细设计参考 architecture.md 第 3 节
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── 用户 ──────────────────────────────────────────
+
+model User {
+  id                  String    @id @default(uuid()) @db.Uuid
+  username            String    @unique @db.VarChar(20)
+  displayName         String    @map("display_name") @db.VarChar(30)
+  passwordHash        String    @map("password_hash") @db.VarChar(255)
+  role                String    @default("member") @db.VarChar(10)
+  status              String    @default("active") @db.VarChar(10)
+  avatarUrl           String?   @map("avatar_url") @db.VarChar(500)
+  forcePasswordChange Boolean   @default(false) @map("force_password_change")
+  loginFailCount      Int       @default(0) @map("login_fail_count")
+  lockedUntil         DateTime? @map("locked_until")
+  lastLoginAt         DateTime? @map("last_login_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  projects      ProjectMember[]
+  tasks         Task[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+
+  @@map("users")
+}
+
+// ─── 项目 ──────────────────────────────────────────
+
+model Project {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @db.VarChar(50)
+  description String?  @db.VarChar(200)
+  coverUrl    String?  @map("cover_url") @db.VarChar(500)
+  createdBy   String   @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  members  ProjectMember[]
+  seasons  Season[]
+  assets   Asset[]
+  tasks    Task[]
+
+  @@map("projects")
+}
+
+model ProjectMember {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  role      String   @default("editor") @db.VarChar(10)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@map("project_members")
+}
+
+// ─── 季 / 集 ───────────────────────────────────────
+
+model Season {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  name      String   @db.VarChar(50)
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  episodes Episode[]
+
+  @@map("seasons")
+}
+
+model Episode {
+  id             String   @id @default(uuid()) @db.Uuid
+  seasonId       String   @map("season_id") @db.Uuid
+  projectId      String   @map("project_id") @db.Uuid
+  title          String   @db.VarChar(100)
+  episodeNumber  Int      @map("episode_number")
+  sortOrder      Int      @default(0) @map("sort_order")
+  creationMode   String   @default("standard") @map("creation_mode") @db.VarChar(10)
+  outputLanguage String   @default("zh-CN") @map("output_language") @db.VarChar(10)
+  aspectRatio    String   @default("16:9") @map("aspect_ratio") @db.VarChar(10)
+  targetDuration Int      @default(60) @map("target_duration")
+  visualStyle    Json?    @map("visual_style")
+  storyboardModelId String? @map("storyboard_model_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  season       Season        @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  scripts      Script[]
+  storyboards  Storyboard[]
+  compositions Composition[]
+  prompts      Prompt[]
+  tasks        Task[]
+
+  @@map("episodes")
+}
+
+// ─── 剧本 ──────────────────────────────────────────
+
+model Script {
+  id          String   @id @default(uuid()) @db.Uuid
+  episodeId   String   @map("episode_id") @db.Uuid
+  content     String?  @db.Text
+  contentText String?  @map("content_text") @db.Text
+  wordCount   Int      @default(0) @map("word_count")
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  episode  Episode         @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  versions ScriptVersion[]
+
+  @@map("scripts")
+}
+
+model ScriptVersion {
+  id          String   @id @default(uuid()) @db.Uuid
+  scriptId    String   @map("script_id") @db.Uuid
+  content     String   @db.Text
+  contentText String?  @map("content_text") @db.Text
+  wordCount   Int      @default(0) @map("word_count")
+  version     Int
+  createdBy   String?  @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  script Script @relation(fields: [scriptId], references: [id], onDelete: Cascade)
+
+  @@map("script_versions")
+}
+
+// ─── 资产 ──────────────────────────────────────────
+
+model Asset {
+  id              String   @id @default(uuid()) @db.Uuid
+  projectId       String   @map("project_id") @db.Uuid
+  episodeId       String?  @map("episode_id") @db.Uuid
+  type            String   @db.VarChar(10)
+  name            String   @db.VarChar(100)
+  description     String?  @db.Text
+  imagePrompt     String?  @map("image_prompt") @db.Text
+  status          String   @default("pending") @db.VarChar(15)
+  currentImageUrl String?  @map("current_image_url") @db.VarChar(500)
+  metadata        Json?
+  tags            String[]
+  isGlobal        Boolean  @default(false) @map("is_global")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  project  Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  versions AssetVersion[]
+  storyboards StoryboardAsset[]
+
+  @@index([projectId, type])
+  @@map("assets")
+}
+
+model AssetVersion {
+  id          String   @id @default(uuid()) @db.Uuid
+  assetId     String   @map("asset_id") @db.Uuid
+  imageUrl    String   @map("image_url") @db.VarChar(500)
+  imagePrompt String?  @map("image_prompt") @db.Text
+  version     Int
+  isSelected  Boolean  @default(false) @map("is_selected")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@map("asset_versions")
+}
+
+// ─── 分镜 ──────────────────────────────────────────
+
+model Storyboard {
+  id                String   @id @default(uuid()) @db.Uuid
+  episodeId         String   @map("episode_id") @db.Uuid
+  sortOrder         Int      @map("sort_order")
+  sceneDescription  String?  @map("scene_description") @db.Text
+  cameraMovement    String?  @map("camera_movement") @db.VarChar(20)
+  dialogue          Json?
+  actionDescription String?  @map("action_description") @db.Text
+  duration          Float    @default(3.0)
+  status            String   @default("draft") @db.VarChar(15)
+  videoModelId      String?  @map("video_model_id") @db.Uuid
+  videoConfig       Json?    @map("video_config")
+  videoUrl          String?  @map("video_url") @db.VarChar(500)
+  videoThumbnailUrl String?  @map("video_thumbnail_url") @db.VarChar(500)
+  voiceoverUrl      String?  @map("voiceover_url") @db.VarChar(500)
+  voiceoverConfig   Json?    @map("voiceover_config")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  episode Episode           @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  assets  StoryboardAsset[]
+
+  @@index([episodeId, sortOrder])
+  @@map("storyboards")
+}
+
+model StoryboardAsset {
+  id           String  @id @default(uuid()) @db.Uuid
+  storyboardId String  @map("storyboard_id") @db.Uuid
+  assetId      String  @map("asset_id") @db.Uuid
+  role         String? @db.VarChar(20)
+
+  storyboard Storyboard @relation(fields: [storyboardId], references: [id], onDelete: Cascade)
+  asset      Asset      @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([storyboardId, assetId])
+  @@map("storyboard_assets")
+}
+
+// ─── 成片 ──────────────────────────────────────────
+
+model Composition {
+  id           String   @id @default(uuid()) @db.Uuid
+  episodeId    String   @map("episode_id") @db.Uuid
+  config       Json
+  status       String   @default("draft") @db.VarChar(15)
+  outputUrl    String?  @map("output_url") @db.VarChar(500)
+  outputFormat String?  @map("output_format") @db.VarChar(10)
+  resolution   String?  @db.VarChar(10)
+  duration     Float?
+  fileSize     BigInt?  @map("file_size")
+  createdBy    String?  @map("created_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  episode Episode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@map("compositions")
+}
+
+// ─── AI 模型配置 ───────────────────────────────────
+
+model AiModel {
+  id              String    @id @default(uuid()) @db.Uuid
+  name            String    @db.VarChar(100)
+  type            String    @db.VarChar(20)
+  provider        String    @db.VarChar(50)
+  endpoint        String    @db.VarChar(500)
+  apiKeyEncrypted String    @map("api_key_encrypted") @db.VarChar(500)
+  modelId         String?   @map("model_id") @db.VarChar(100)
+  defaultParams   Json?     @map("default_params")
+  isDefault       Boolean   @default(false) @map("is_default")
+  isEnabled       Boolean   @default(true) @map("is_enabled")
+  status          String    @default("untested") @db.VarChar(10)
+  lastTestedAt    DateTime? @map("last_tested_at")
+  latencyMs       Int?      @map("latency_ms")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@index([type, isEnabled])
+  @@map("ai_models")
+}
+
+// ─── 提示词 ────────────────────────────────────────
+
+model Prompt {
+  id        String   @id @default(uuid()) @db.Uuid
+  scope     String   @db.VarChar(10)
+  episodeId String?  @map("episode_id") @db.Uuid
+  category  String   @db.VarChar(30)
+  content   String   @db.Text
+  variables Json?
+  version   Int      @default(1)
+  useGlobal Boolean  @default(true) @map("use_global")
+  createdBy String?  @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  episode  Episode?        @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  versions PromptVersion[]
+
+  @@map("prompts")
+}
+
+model PromptVersion {
+  id        String   @id @default(uuid()) @db.Uuid
+  promptId  String   @map("prompt_id") @db.Uuid
+  content   String   @db.Text
+  version   Int
+  createdBy String?  @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  prompt Prompt @relation(fields: [promptId], references: [id], onDelete: Cascade)
+
+  @@map("prompt_versions")
+}
+
+// ─── 任务 ──────────────────────────────────────────
+
+model Task {
+  id           String    @id @default(uuid()) @db.Uuid
+  type         String    @db.VarChar(30)
+  status       String    @default("queued") @db.VarChar(15)
+  priority     Int       @default(0)
+  progress     Int       @default(0)
+  projectId    String?   @map("project_id") @db.Uuid
+  episodeId    String?   @map("episode_id") @db.Uuid
+  targetId     String?   @map("target_id") @db.Uuid
+  targetType   String?   @map("target_type") @db.VarChar(30)
+  inputParams  Json      @map("input_params")
+  outputResult Json?     @map("output_result")
+  errorMessage String?   @map("error_message") @db.Text
+  aiModelId    String?   @map("ai_model_id") @db.Uuid
+  createdBy    String    @map("created_by") @db.Uuid
+  startedAt    DateTime? @map("started_at")
+  completedAt  DateTime? @map("completed_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  user    User     @relation(fields: [createdBy], references: [id])
+  project Project? @relation(fields: [projectId], references: [id])
+  episode Episode? @relation(fields: [episodeId], references: [id])
+
+  @@index([status, createdAt])
+  @@index([createdBy, status])
+  @@index([projectId, status])
+  @@map("tasks")
+}
+
+// ─── 通知 ──────────────────────────────────────────
+
+model Notification {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  type          String   @db.VarChar(30)
+  title         String   @db.VarChar(200)
+  content       String?  @db.Text
+  link          String?  @db.VarChar(500)
+  isRead        Boolean  @default(false) @map("is_read")
+  relatedTaskId String?  @map("related_task_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+// ─── 操作日志 ──────────────────────────────────────
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  username   String?  @db.VarChar(20)
+  module     String   @db.VarChar(30)
+  action     String   @db.VarChar(50)
+  targetType String?  @map("target_type") @db.VarChar(30)
+  targetId   String?  @map("target_id") @db.Uuid
+  detail     Json?
+  ipAddress  String?  @map("ip_address") @db.VarChar(45)
+  userAgent  String?  @map("user_agent") @db.VarChar(500)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([module, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@map("audit_logs")
+}
+
+// ─── 系统设置 ──────────────────────────────────────
+
+model SystemSetting {
+  key       String   @id @db.VarChar(100)
+  value     Json
+  updatedBy String?  @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
+}
